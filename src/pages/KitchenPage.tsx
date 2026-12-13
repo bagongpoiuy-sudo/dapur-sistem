@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Clock, CheckCircle, Loader2, RefreshCw, Bell, Table2, User, StickyNote, ChefHat } from 'lucide-react';
+import { Clock, CheckCircle, Loader2, RefreshCw, Bell, Table2, ShoppingBag, User, StickyNote, ChefHat } from 'lucide-react';
 import { supabase, Order, Kitchen, KITCHEN_LABELS, KITCHEN_COLORS, formatCurrency } from '../lib/supabase';
 
 interface Props {
@@ -23,7 +23,7 @@ export default function KitchenPage({ kitchen }: Props) {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'pending' | 'processing' | 'done'>('all');
   const [newOrderIds, setNewOrderIds] = useState<Set<string>>(new Set());
-  const [newOrderNotice, setNewOrderNotice] = useState<{ tableNumber: string; waiterName: string } | null>(null);
+  const [newOrderNotice, setNewOrderNotice] = useState<{ tableNumber: string; orderType: Order['order_type']; waiterName: string } | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const seenOrderIdsRef = useRef<Set<string> | null>(null);
   const notifiedOrderIdsRef = useRef(new Set<string>());
@@ -92,12 +92,12 @@ export default function KitchenPage({ kitchen }: Props) {
     }
   }, []);
 
-  const notifyNewOrder = useCallback((order: Pick<Order, 'id' | 'table_number' | 'waiter_name'>) => {
+  const notifyNewOrder = useCallback((order: Pick<Order, 'id' | 'table_number' | 'order_type' | 'waiter_name'>) => {
     seenOrderIdsRef.current?.add(order.id);
     if (notifiedOrderIdsRef.current.has(order.id)) return;
     notifiedOrderIdsRef.current.add(order.id);
     setNewOrderIds(prev => new Set([...prev, order.id]));
-    setNewOrderNotice({ tableNumber: order.table_number, waiterName: order.waiter_name });
+    setNewOrderNotice({ tableNumber: order.table_number, orderType: order.order_type, waiterName: order.waiter_name });
     playAlertSound();
     window.setTimeout(() => {
       setNewOrderIds(prev => {
@@ -141,7 +141,7 @@ export default function KitchenPage({ kitchen }: Props) {
     const channel = supabase
       .channel(`kitchen-${kitchen}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders', filter: `kitchen=eq.${kitchen}` }, payload => {
-        const newOrder = payload.new as Pick<Order, 'id' | 'table_number' | 'waiter_name'>;
+        const newOrder = payload.new as Pick<Order, 'id' | 'table_number' | 'order_type' | 'waiter_name'>;
         notifyNewOrder(newOrder);
         fetchOrders();
       })
@@ -224,7 +224,7 @@ export default function KitchenPage({ kitchen }: Props) {
           <div>
             <p className="text-sm font-bold">Ada pesanan masuk</p>
             <p className="text-xs text-orange-50">
-              {KITCHEN_LABELS[kitchen]} · Meja {newOrderNotice.tableNumber} · {newOrderNotice.waiterName}
+              {KITCHEN_LABELS[kitchen]} · {newOrderNotice.orderType === 'takeaway' ? 'Bawa Pulang' : `Meja ${newOrderNotice.tableNumber}`} · {newOrderNotice.waiterName}
             </p>
           </div>
         </div>
@@ -272,8 +272,10 @@ export default function KitchenPage({ kitchen }: Props) {
                 <div className="flex items-start justify-between mb-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <Table2 size={13} className="text-gray-400" />
-                      <span className="font-bold text-gray-900">{order.table_number}</span>
+                      {order.order_type === 'takeaway'
+                        ? <ShoppingBag size={13} className="text-gray-400" />
+                        : <Table2 size={13} className="text-gray-400" />}
+                      <span className="font-bold text-gray-900">{order.order_type === 'takeaway' ? 'Bawa Pulang' : order.table_number}</span>
                     </div>
                     <div className="flex items-center gap-1 mt-0.5">
                       <User size={11} className="text-gray-300" />

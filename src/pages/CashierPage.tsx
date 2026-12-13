@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { CheckCircle, Printer, Loader2, RefreshCw, CreditCard, Table2, User, ChevronDown, ChevronUp, Lock, Unlock, Pencil, Save, X } from 'lucide-react';
+import { CheckCircle, Printer, Loader2, RefreshCw, CreditCard, Table2, ShoppingBag, User, ChevronDown, ChevronUp, Lock, Unlock, Pencil, Save, X } from 'lucide-react';
 import { supabase, Order, OrderItem, MenuItem, Kitchen, KITCHEN_LABELS, KITCHEN_COLORS, formatCurrency, generateReceiptNumber, getDiscountedPrice, normalizeKitchen } from '../lib/supabase';
 import { connectBluetoothPrinter, getBluetoothPrinterName, isBluetoothPrinterConnected, isBluetoothPrinterSupported } from '../lib/bluetoothPrinter';
 import { PaymentMethod, printReceipt } from '../lib/receiptPrinter';
@@ -88,7 +88,9 @@ export default function CashierPage() {
 
   // Group orders by table
   const tableGroups = orders.reduce<Record<string, Order[]>>((acc, o) => {
-    const key = JSON.stringify([o.table_number, o.waiter_name, o.customer_name]);
+    const key = o.order_type === 'takeaway' && o.order_batch_id
+      ? `takeaway:${o.order_batch_id}`
+      : JSON.stringify([o.table_number, o.waiter_name, o.customer_name]);
     if (!acc[key]) acc[key] = [];
     acc[key].push(o);
     return acc;
@@ -100,7 +102,7 @@ export default function CashierPage() {
       alert('Pesanan belum selesai diproses oleh semua dapur.');
       return;
     }
-    const { table_number: tableNumber, waiter_name: waiterName, customer_name: customerName } = tableOrders[0];
+    const { table_number: tableNumber, order_type: orderType, waiter_name: waiterName, customer_name: customerName } = tableOrders[0];
 
     const allItems = tableOrders.flatMap(o =>
       (o.order_items || []).map(i => ({
@@ -130,6 +132,7 @@ export default function CashierPage() {
     const { error: receiptError } = await supabase.from('cashier_receipts').insert({
       receipt_number: receiptNumber,
       table_number: tableNumber,
+      order_type: orderType,
       waiter_name: waiterName,
       customer_name: customerName,
       cashier_name: cashierName || '',
@@ -162,6 +165,7 @@ export default function CashierPage() {
       printReceipt({
         receipt_number: receiptNumber,
         table_number: tableNumber,
+        order_type: orderType,
         waiter_name: waiterName,
         customer_name: customerName,
         cashier_name: cashierName,
@@ -275,6 +279,8 @@ export default function CashierPage() {
         if (!order) {
           const { data, error } = await supabase.from('orders').insert({
             table_number: mainOrder.table_number,
+            order_type: mainOrder.order_type,
+            order_batch_id: mainOrder.order_batch_id,
             waiter_name: mainOrder.waiter_name,
             customer_name: mainOrder.customer_name,
             kitchen,
@@ -399,7 +405,7 @@ export default function CashierPage() {
         <div className="space-y-4">
           {tableKeys.map(key => {
             const tableOrders = tableGroups[key];
-            const { table_number: tableNumber, waiter_name: waiterName, customer_name: customerName } = tableOrders[0];
+            const { table_number: tableNumber, order_type: orderType, waiter_name: waiterName, customer_name: customerName } = tableOrders[0];
             const allItems = tableOrders.flatMap(o => o.order_items || []);
             const total = allItems.reduce((s, i) => s + i.subtotal, 0);
             const kitchens = [...new Set(tableOrders.map(o => o.kitchen))] as Kitchen[];
@@ -417,8 +423,10 @@ export default function CashierPage() {
                   <div className="flex items-center gap-4">
                     <div>
                       <div className="flex items-center gap-2">
-                        <Table2 size={16} className="text-gray-400" />
-                        <span className="font-bold text-gray-900 text-lg">{tableNumber}</span>
+                        {orderType === 'takeaway'
+                          ? <ShoppingBag size={16} className="text-gray-400" />
+                          : <Table2 size={16} className="text-gray-400" />}
+                        <span className="font-bold text-gray-900 text-lg">{orderType === 'takeaway' ? 'Bawa Pulang' : tableNumber}</span>
                       </div>
                       <div className="flex items-center gap-1 mt-0.5">
                         <User size={11} className="text-gray-300" />
@@ -476,7 +484,7 @@ export default function CashierPage() {
                             <select
                               value={currentPaymentMethod}
                               onChange={event => setPaymentMethods(prev => ({ ...prev, [key]: event.target.value as PaymentMethod }))}
-                              disabled={!isReadyToPay || paying === key}
+                              disabled={paying === key}
                               className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800"
                             >
                               <option value="cash">Cash / Tunai</option>
@@ -492,7 +500,7 @@ export default function CashierPage() {
                               step="1"
                               value={paymentAmounts[key] ?? String(total)}
                               onChange={event => setPaymentAmounts(prev => ({ ...prev, [key]: event.target.value }))}
-                              disabled={!isReadyToPay || paying === key}
+                              disabled={paying === key}
                               className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800"
                             />
                           </label>
@@ -514,7 +522,7 @@ export default function CashierPage() {
                           <p className="font-bold text-xl text-gray-900">{formatCurrency(total)}</p>
                         </div>
                         <div className="flex flex-wrap justify-end gap-2">
-                          {editingTableKey === key ? (
+                          {orderType !== 'takeaway' && (editingTableKey === key ? (
                             <form
                               onSubmit={e => { e.preventDefault(); void updateTableNumber(key); }}
                               className="flex items-center gap-2"
@@ -543,7 +551,7 @@ export default function CashierPage() {
                               <Pencil size={15} />
                               Ubah Meja
                             </button>
-                          )}
+                          ))}
                           <button
                             onClick={() => startEditingOrder(key, tableOrders)}
                             className="flex items-center gap-2 px-4 py-2.5 border border-orange-200 text-orange-700 font-semibold rounded-xl hover:bg-orange-50 transition-colors text-sm"
@@ -561,6 +569,7 @@ export default function CashierPage() {
                                 printReceipt({
                                   receipt_number: 'PREVIEW',
                                   table_number: tableNumber,
+                                  order_type: orderType,
                                   waiter_name: waiterName,
                                   customer_name: customerName,
                                   cashier_name: cashierName,

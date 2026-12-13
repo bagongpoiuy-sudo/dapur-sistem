@@ -1,4 +1,4 @@
-import { CashierReceipt, Kitchen, KITCHEN_LABELS, formatCurrency } from './supabase';
+import { CashierReceipt, Kitchen, KITCHEN_LABELS, formatCurrency, OrderType } from './supabase';
 import { isBluetoothPrinterConnected, isBluetoothPrinterSupported, printBluetoothReceipt } from './bluetoothPrinter';
 
 export type PaymentMethod = 'cash' | 'qris' | 'transfer';
@@ -12,6 +12,7 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 interface ReceiptPrintData {
   receipt_number: string;
   table_number: string;
+  order_type: OrderType;
   waiter_name: string;
   customer_name?: string;
   cashier_name?: string;
@@ -62,7 +63,7 @@ export function printReceipt(receipt: ReceiptPrintData): void {
       'Struk Pembayaran',
       '-'.repeat(width),
       line('No. Struk', receipt.receipt_number),
-      line('Meja', receipt.table_number),
+      line(receipt.order_type === 'takeaway' ? 'Jenis' : 'Meja', receipt.order_type === 'takeaway' ? 'Bawa Pulang' : receipt.table_number),
       ...(receipt.customer_name ? [line('Pelanggan', receipt.customer_name)] : []),
       line('Pelayan', receipt.waiter_name),
       line('Kasir', receipt.cashier_name || ''),
@@ -109,7 +110,7 @@ export function printReceipt(receipt: ReceiptPrintData): void {
 <p style="text-align:center;margin:4px 0;">Struk Pembayaran</p>
 <div class="divider"></div>
 <div class="row"><span>No. Struk</span><span>${escapeHtml(receipt.receipt_number)}</span></div>
-<div class="row"><span>Meja</span><span>${escapeHtml(receipt.table_number)}</span></div>
+<div class="row"><span>${receipt.order_type === 'takeaway' ? 'Jenis' : 'Meja'}</span><span>${receipt.order_type === 'takeaway' ? 'Bawa Pulang' : escapeHtml(receipt.table_number)}</span></div>
 ${receipt.customer_name ? `<div class="row"><span>Pelanggan</span><span>${escapeHtml(receipt.customer_name)}</span></div>` : ''}
 <div class="row"><span>Pelayan</span><span>${escapeHtml(receipt.waiter_name)}</span></div>
 <div class="row"><span>Kasir</span><span>${escapeHtml(receipt.cashier_name || '')}</span></div>

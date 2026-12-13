@@ -7,6 +7,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 export type Kitchen = 'cafe' | 'pastry' | 'prasmanan' | 'restoran';
 export type OrderStatus = 'pending' | 'processing' | 'done' | 'paid';
+export type OrderType = 'dine_in' | 'takeaway';
 
 export function normalizeKitchen(value: string | null | undefined): Kitchen {
   switch (value) {
@@ -35,6 +36,8 @@ export interface MenuItem {
 export interface Order {
   id: string;
   table_number: string;
+  order_type: OrderType;
+  order_batch_id: string | null;
   waiter_name: string;
   customer_name: string;
   status: OrderStatus;
@@ -61,6 +64,7 @@ export interface CashierReceipt {
   id: string;
   receipt_number: string;
   table_number: string;
+  order_type: OrderType;
   waiter_name: string;
   customer_name: string;
   cashier_name?: string;

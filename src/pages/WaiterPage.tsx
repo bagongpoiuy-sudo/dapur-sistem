@@ -176,11 +176,15 @@ export default function WaiterPage() {
   const total = cart.reduce((sum, c) => sum + getDiscountedPrice(c.menuItem) * c.quantity, 0);
 
   async function submitOrder() {
-    if (!tableNumber.trim()) return alert('Masukkan nomor meja!');
     if (!waiterName.trim()) return alert('Masukkan nama pelayan!');
     if (cart.length === 0) return alert('Keranjang masih kosong!');
     if (foodNotes.trim() && !foodNotesKitchen) return alert('Pilih dapur tujuan catatan makanan!');
     if (drinkNotes.trim() && !drinkNotesKitchen) return alert('Pilih dapur tujuan catatan minuman!');
+
+    const isTakeaway = !tableNumber.trim();
+    if (isTakeaway && !confirm('Apakah pesanan mau dibawa pulang? Jika ya, tekan OK. Jika tidak, tekan Batal lalu isi nomor meja.')) return;
+    const orderTableNumber = isTakeaway ? '' : tableNumber.trim();
+    const orderBatchId = isTakeaway ? crypto.randomUUID() : null;
 
     setSubmitting(true);
     const orderKitchens = new Set<Kitchen>(Object.keys(cartByKitchen) as Kitchen[]);
@@ -202,7 +206,9 @@ export default function WaiterPage() {
         drinkNotes.trim() && drinkNotesKitchen === kitchen && `Minuman: ${drinkNotes.trim()}`,
       ].filter(Boolean).join('\n');
       const { data: order, error: orderErr } = await supabase.from('orders').insert({
-        table_number: tableNumber.trim(),
+        table_number: orderTableNumber,
+        order_type: isTakeaway ? 'takeaway' : 'dine_in',
+        order_batch_id: orderBatchId,
         waiter_name: waiterName.trim(),
         customer_name: customerName.trim(),
         kitchen,
@@ -254,7 +260,7 @@ export default function WaiterPage() {
     const destinations = new Set([...orderKitchens].map(k => (
       k === 'pastry' || k === 'prasmanan' ? 'Kasir' : KITCHEN_LABELS[k]
     )));
-    setSuccessMsg(`Pesanan untuk Meja ${tableNumber} berhasil dikirim ke ${[...destinations].join(', ')}!`);
+    setSuccessMsg(`${isTakeaway ? 'Pesanan dibawa pulang' : `Pesanan untuk Meja ${tableNumber}`} berhasil dikirim ke ${[...destinations].join(', ')}!`);
     setCart([]);
     setTableNumber('');
     setFoodNotes('');

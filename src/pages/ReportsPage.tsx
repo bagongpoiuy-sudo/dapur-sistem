@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { BarChart3, Printer, Loader2, Calendar, TrendingUp, ShoppingBag, ChevronLeft, ChevronRight, History, Search, Pencil, Save, X, Plus, Trash2 } from 'lucide-react';
-import { supabase, CashierReceipt, ReceiptItem, Kitchen, KITCHEN_LABELS, KITCHEN_COLORS, formatCurrency } from '../lib/supabase';
+import { supabase, CashierReceipt, ReceiptItem, Kitchen, OrderType, KITCHEN_LABELS, KITCHEN_COLORS, formatCurrency } from '../lib/supabase';
 import { printReceipt } from '../lib/receiptPrinter';
 
 type ReportType = 'daily' | 'weekly';
@@ -14,6 +14,7 @@ interface ProductSummary {
 
 interface ReceiptEditor {
   id: string;
+  orderType: OrderType;
   tableNumber: string;
   customerName: string;
   waiterName: string;
@@ -135,6 +136,7 @@ export default function ReportsPage() {
   function beginReceiptCorrection(receipt: CashierReceipt) {
     setReceiptEditor({
       id: receipt.id,
+      orderType: receipt.order_type,
       tableNumber: receipt.table_number,
       customerName: receipt.customer_name || '',
       waiterName: receipt.waiter_name,
@@ -149,8 +151,8 @@ export default function ReportsPage() {
       name: item.name.trim(),
       subtotal: item.price * item.quantity,
     }));
-    if (!receiptEditor.tableNumber.trim() || !receiptEditor.waiterName.trim()) {
-      alert('Nomor meja dan nama pelayan harus diisi.');
+    if ((receiptEditor.orderType === 'dine_in' && !receiptEditor.tableNumber.trim()) || !receiptEditor.waiterName.trim()) {
+      alert('Nomor meja untuk makan di tempat dan nama pelayan harus diisi.');
       return;
     }
     if (items.length === 0 || items.some(item =>
@@ -163,7 +165,8 @@ export default function ReportsPage() {
 
     setSavingReceipt(true);
     const { error } = await supabase.from('cashier_receipts').update({
-      table_number: receiptEditor.tableNumber.trim(),
+      table_number: receiptEditor.orderType === 'takeaway' ? '' : receiptEditor.tableNumber.trim(),
+      order_type: receiptEditor.orderType,
       customer_name: receiptEditor.customerName.trim(),
       waiter_name: receiptEditor.waiterName.trim(),
       items_snapshot: items,
@@ -182,6 +185,7 @@ export default function ReportsPage() {
     const query = historySearch.trim().toLocaleLowerCase();
     return !query || [
       receipt.receipt_number,
+      receipt.order_type === 'takeaway' ? 'bawa pulang' : '',
       receipt.table_number,
       receipt.customer_name,
       receipt.waiter_name,
@@ -366,7 +370,7 @@ ${Object.entries(dailyData).map(([d, v]) => `<tr><td>${d}</td><td>${formatCurren
                       <span className="text-xs text-gray-500">{new Date(receipt.paid_at).toLocaleString('id-ID')}</span>
                     </div>
                     <p className="mt-1 text-sm text-gray-700">
-                      Meja {receipt.table_number}
+                      {receipt.order_type === 'takeaway' ? 'Bawa Pulang' : `Meja ${receipt.table_number}`}
                       {receipt.customer_name && ` · ${receipt.customer_name}`}
                       {` · Pelayan ${receipt.waiter_name}`}
                     </p>
@@ -563,8 +567,13 @@ ${Object.entries(dailyData).map(([d, v]) => `<tr><td>${d}</td><td>${formatCurren
               <button onClick={() => setReceiptEditor(null)} aria-label="Tutup koreksi nota" className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"><X size={18} /></button>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label className="text-xs text-gray-500">Nomor meja
-                <input value={receiptEditor.tableNumber} onChange={event => setReceiptEditor(prev => prev && ({ ...prev, tableNumber: event.target.value }))} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800" />
+              <label className="text-xs text-gray-500">{receiptEditor.orderType === 'takeaway' ? 'Jenis pesanan' : 'Nomor meja'}
+                <input
+                  value={receiptEditor.orderType === 'takeaway' ? 'Bawa Pulang' : receiptEditor.tableNumber}
+                  readOnly={receiptEditor.orderType === 'takeaway'}
+                  onChange={event => setReceiptEditor(prev => prev && ({ ...prev, tableNumber: event.target.value }))}
+                  className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 read-only:bg-gray-50"
+                />
               </label>
               <label className="text-xs text-gray-500">Nama pelanggan
                 <input value={receiptEditor.customerName} onChange={event => setReceiptEditor(prev => prev && ({ ...prev, customerName: event.target.value }))} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800" />
