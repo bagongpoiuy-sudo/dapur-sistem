@@ -74,6 +74,8 @@ export interface CashierReceipt {
   items_snapshot: ReceiptItem[];
   paid_at: string;
   created_at: string;
+  is_manual: boolean;
+  manual_reason: 'power_outage' | 'group' | 'other' | null;
 }
 
 export interface ReceiptItem {
